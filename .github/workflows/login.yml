@@ -11,7 +11,7 @@ permissions:
 jobs:
   login:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     
     steps:
       - name: Checkout code
@@ -22,7 +22,7 @@ jobs:
         with:
           to: ${{ secrets.TG_CHAT_ID }}
           token: ${{ secrets.TG_BOT_TOKEN }}
-          message: "*Wispbyte 任务已启动！*\n预计 8–12 分钟完成\n查看: https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+          message: "*Wispbyte 任务已启动！*\n预计 5–15 分钟完成\n查看: https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}"
           format: markdown
 
       - name: Set up Python
@@ -40,14 +40,14 @@ jobs:
           echo "依赖安装完成"
 
       - name: Run login script
-        timeout-minutes: 6
+        timeout-minutes: 14
         env:
           TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
           TG_CHAT_ID: ${{ secrets.TG_CHAT_ID }}
           LOGIN_ACCOUNTS: ${{ secrets.LOGIN_ACCOUNTS }}
         run: |
-          echo "开始执行 login.py（最多 5 分钟）"
-          timeout 5m python login.py && echo "login.py 成功完成" || echo "脚本执行失败或被超时中断"
+          echo "开始执行 login.py（最多 12 分钟）"
+          timeout 12m python login.py
           echo "本 step 结束"
 
       - name: Keepalive
