@@ -63,7 +63,7 @@ jobs:
 
   notify-failure:
     needs: login
-    if: needs.login.result == 'cancelled' || needs.login.result == 'failure'
+    if: always() && (needs.login.result == 'cancelled' || needs.login.result == 'failure')
     runs-on: ubuntu-latest
     steps:
       - name: Send Telegram Alert
