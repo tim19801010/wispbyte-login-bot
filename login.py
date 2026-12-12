@@ -483,12 +483,19 @@ async def do_login(page, email, password) -> bool:
         return False
     await page.fill(password_sel, password)
 
-    # 登录 Turnstile（若有）
-    for _ in range(10):
-        if await turnstile_solved(page):
-            break
+    # 登录 Turnstile（若有）：点一次后等它完成，不要反复点（会重置验证）
+    if not await turnstile_solved(page):
         await click_turnstile(page)
-        await asyncio.sleep(2)
+        for i in range(15):
+            await asyncio.sleep(2)
+            if await turnstile_solved(page):
+                print(f"[{email}] Turnstile 验证完成")
+                break
+            if i == 7:
+                print(f"[{email}] Turnstile 仍未完成，再点一次")
+                await click_turnstile(page)
+        else:
+            print(f"[{email}] ⚠️ Turnstile 未确认完成，仍尝试提交")
 
     submitted = False
     for btn_sel in ['button.login-btn', 'button:has-text("Log In")']:
@@ -501,15 +508,26 @@ async def do_login(page, email, password) -> bool:
     if not submitted:
         await page.evaluate('() => { var f = document.querySelector("form#login-form"); if (f) f.submit(); }')
 
+    # 等待离开登录页（旧代码 wait_for_url("**/client**") 会匹配 /client/login 本身，是假成功）
+    for _ in range(15):
+        await asyncio.sleep(2)
+        if "/client" in page.url and "login" not in page.url.lower():
+            print(f"[{email}] 登录成功，当前 URL: {page.url}")
+            return True
+    # 仍在登录页：抓页面上的错误提示帮助诊断
+    err_text = ""
     try:
-        await page.wait_for_url("**/client**", timeout=30000)
+        err_text = await page.evaluate("""() => {
+            var sels = ['.alert', '[role="alert"]', '.error', '.invalid-feedback', '.text-danger'];
+            for (var s of sels) {
+                var el = document.querySelector(s);
+                if (el && el.textContent.trim()) return el.textContent.trim().slice(0, 200);
+            }
+            return (document.body.innerText || '').slice(0, 300);
+        }""")
     except Exception:
         pass
-    await asyncio.sleep(3)
-    if "/client" in page.url and "login" not in page.url.lower():
-        print(f"[{email}] 登录成功")
-        return True
-    print(f"[{email}] 登录后未进入控制台区域，当前 URL: {page.url}")
+    print(f"[{email}] 登录后仍在登录页，URL: {page.url}，页面提示: {err_text!r}")
     return False
 
 
