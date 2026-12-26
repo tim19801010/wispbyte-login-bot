@@ -975,7 +975,7 @@ def process_account(idx: int, email: str, password: str, tg_token: str, tg_chat:
     user_data_dir = tempfile.mkdtemp(prefix=f"wisp_usr_{idx}_")
     with SB(uc=True, test=True, locale="en", xvfb=True,
             user_data_dir=user_data_dir,
-            chromium_arg="--disable-blink-features=AutomationControlled,--proxy-server=socks5://127.0.0.1:1080") as sb:
+            chromium_arg="--disable-blink-features=AutomationControlled") as sb:
         try:
             # 时区与节点出口（美国西部）对齐，减少指纹不一致
             try:
