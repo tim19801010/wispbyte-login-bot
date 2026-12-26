@@ -195,16 +195,14 @@ def _turnstile_diag(sb):
     """Turnstile 诊断：iframe 数量/位置、token 长度，帮助定位点不中还是被拒。"""
     try:
         return sb.execute_script('''
-            var iframes = document.querySelectorAll('iframe[src*="challenges.cloudflare.com"]');
-            var info = {iframes: iframes.length};
-            if (iframes.length) {
-                var r = iframes[0].getBoundingClientRect();
-                info.rect = [Math.round(r.x), Math.round(r.y),
-                             Math.round(r.width), Math.round(r.height)];
+            var frames = document.querySelectorAll('iframe');
+            var srcs = [];
+            for (var i = 0; i < frames.length && i < 5; i++) {
+                srcs.push((frames[i].src || '').slice(0, 80));
             }
             var inp = document.querySelector('input[name="cf-turnstile-response"]');
-            info.token_len = inp ? inp.value.length : -1;
-            return info;
+            return {iframes: frames.length, srcs: srcs,
+                    token_len: inp ? inp.value.length : -1};
         ''')
     except Exception as e:
         return {"diag_error": str(e)[:100]}
@@ -701,33 +699,38 @@ def find_visible_selector(sb, candidates, timeout=5):
 
 
 def login(sb, email: str, password: str) -> bool:
-    log("访问登录页...")
-    sb.uc_open_with_reconnect(LOGIN_URL, reconnect_time=10)
-    time.sleep(4)
-
-    email_sel = find_visible_selector(sb, EMAIL_SELECTORS, timeout=8)
-    if not email_sel:
-        log("未找到登录表单，尝试重新连接...", "WARN")
+    # Turnstile 组件偶尔加载失败（human check couldn't load），
+    # 重新加载登录页重试多次，每次都是全新的验证。
+    turnstile_ok = False
+    for attempt in range(1, 5):
+        log(f"访问登录页（第 {attempt} 次尝试）...")
         sb.uc_open_with_reconnect(LOGIN_URL, reconnect_time=10)
-        time.sleep(5)
+        time.sleep(4)
+
         email_sel = find_visible_selector(sb, EMAIL_SELECTORS, timeout=8)
-    if not email_sel:
-        log("仍然未找到登录表单", "ERROR")
-        return False
-    log(f"✅ 找到登录表单 ({email_sel})")
+        if not email_sel:
+            log("未找到登录表单，重新加载...", "WARN")
+            continue
+        log(f"✅ 找到登录表单 ({email_sel})")
 
-    log("填写登录信息...")
-    sb.type(email_sel, email)
-    time.sleep(0.5)
-    password_sel = find_visible_selector(sb, PASSWORD_SELECTORS, timeout=8)
-    if not password_sel:
-        log("未找到密码输入框", "ERROR")
-        return False
-    sb.type(password_sel, password)
-    time.sleep(0.5)
+        log("填写登录信息...")
+        sb.type(email_sel, email)
+        time.sleep(0.5)
+        password_sel = find_visible_selector(sb, PASSWORD_SELECTORS, timeout=8)
+        if not password_sel:
+            log("未找到密码输入框", "ERROR")
+            return False
+        sb.type(password_sel, password)
+        time.sleep(0.5)
 
-    if not wait_for_turnstile_success(sb, timeout=90):
-        log("登录 Turnstile 未通过", "ERROR")
+        if wait_for_turnstile_success(sb, timeout=45):
+            turnstile_ok = True
+            break
+        log("Turnstile 未通过，重新加载登录页重试...", "WARN")
+        time.sleep(3)
+
+    if not turnstile_ok:
+        log("登录 Turnstile 多次重试仍未通过", "ERROR")
         return False
 
     log("提交登录...")
