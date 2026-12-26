@@ -45,11 +45,26 @@ jobs:
           python -m pip install --upgrade pip
           pip install seleniumbase pyvirtualdisplay requests
 
-      - name: 启用 WARP 网络
-        uses: fscarmen/warp-on-actions@v1.3
-        with:
-          stack: dual
-          mode: client
+      - name: 启动 hysteria2 节点代理
+        env:
+          HY2_CONFIG: ${{ secrets.HY2_CONFIG }}
+        run: |
+          printf '%s' "$HY2_CONFIG" > /tmp/hy2.yaml
+          URL=$(curl -s https://api.github.com/repos/apernet/hysteria/releases/latest | python3 -c "import sys,json; d=json.load(sys.stdin); print(next(a['browser_download_url'] for a in d['assets'] if a['name']=='hysteria-linux-amd64'))")
+          echo "下载 hysteria2 客户端: $URL"
+          curl -sL "$URL" -o /tmp/hysteria
+          chmod +x /tmp/hysteria
+          nohup /tmp/hysteria client -c /tmp/hy2.yaml > /tmp/hy2.log 2>&1 &
+          ok=""
+          for i in $(seq 1 30); do
+            if IP=$(curl -s --max-time 5 --socks5-hostname 127.0.0.1:1080 https://api.ipify.org 2>/dev/null) && [ -n "$IP" ]; then
+              echo "节点代理已通，出口 IP: $IP"
+              ok=1
+              break
+            fi
+            sleep 2
+          done
+          if [ -z "$ok" ]; then echo "节点代理未通，hysteria 日志:"; cat /tmp/hy2.log; exit 1; fi
 
       - name: Run login script
         timeout-minutes: 14
