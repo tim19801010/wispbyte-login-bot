@@ -978,12 +978,12 @@ def process_account(idx: int, email: str, password: str, tg_token: str, tg_chat:
             chromium_arg="--disable-blink-features=AutomationControlled,--proxy-server=socks5://127.0.0.1:1080") as sb:
         try:
             # 时区与节点出口（美国西部）对齐，减少指纹不一致
-        try:
-            sb.execute_cdp_cmd("Emulation.setTimezoneOverride",
-                               {"timezoneId": "America/Los_Angeles"})
-        except Exception:
-            pass
-        if not login(sb, email, password):
+            try:
+                sb.execute_cdp_cmd("Emulation.setTimezoneOverride",
+                                   {"timezoneId": "America/Los_Angeles"})
+            except Exception:
+                pass
+            if not login(sb, email, password):
                 screenshot = take_screenshot(sb, idx, "login-fail")
                 send_tg_photo(tg_token, tg_chat, screenshot,
                               f"❌ 登录失败\n账号: {mask_email(email)}\n\nWispbyte 自动保活")
