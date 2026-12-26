@@ -112,6 +112,8 @@ def send_tg_photo(token: str, chat_id: str, photo_path: str, caption: str):
 
 
 def restart_warp():
+    log("已改用 hysteria2 节点代理，跳过 WARP 重启")
+    return True
     log("正在重启 WARP 以更换 IP...")
     try:
         old_ip = requests.get("https://api.ipify.org", timeout=10).text
@@ -951,7 +953,7 @@ def process_account(idx: int, email: str, password: str, tg_token: str, tg_chat:
     user_data_dir = tempfile.mkdtemp(prefix=f"wisp_usr_{idx}_")
     with SB(uc=True, test=True, locale="en", headed=False,
             user_data_dir=user_data_dir,
-            chromium_arg="--disable-blink-features=AutomationControlled") as sb:
+            chromium_arg="--disable-blink-features=AutomationControlled,--proxy-server=socks5://127.0.0.1:1080") as sb:
         try:
             if not login(sb, email, password):
                 screenshot = take_screenshot(sb, idx, "login-fail")
