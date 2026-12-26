@@ -43,7 +43,7 @@ jobs:
         timeout-minutes: 8
         run: |
           python -m pip install --upgrade pip
-          pip install seleniumbase pyvirtualdisplay requests
+          pip install seleniumbase==4.60.4 pyvirtualdisplay requests
 
       - name: 启动 hysteria2 节点代理
         env:
