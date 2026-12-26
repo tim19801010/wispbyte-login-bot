@@ -973,7 +973,7 @@ def process_account(idx: int, email: str, password: str, tg_token: str, tg_chat:
 
     result = {"email": email, "success": False, "servers": []}
     user_data_dir = tempfile.mkdtemp(prefix=f"wisp_usr_{idx}_")
-    with SB(uc=True, test=True, locale="en", headed=True,
+    with SB(uc=True, test=True, locale="en", xvfb=True,
             user_data_dir=user_data_dir,
             chromium_arg="--disable-blink-features=AutomationControlled,--proxy-server=socks5://127.0.0.1:1080") as sb:
         try:
