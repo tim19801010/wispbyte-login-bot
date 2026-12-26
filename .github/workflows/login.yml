@@ -77,6 +77,15 @@ jobs:
           timeout 12m python -u login.py
           echo "本 step 结束"
 
+      - name: 上传截图
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: wispbyte-screenshots-${{ github.run_number }}
+          path: output/screenshots/*.png
+          retention-days: 3
+          if-no-files-found: ignore
+
       - name: Keepalive
         if: always()
         run: |
