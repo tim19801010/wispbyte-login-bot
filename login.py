@@ -191,8 +191,27 @@ def check_turnstile_solved(sb) -> bool:
         return False
 
 
-def wait_for_turnstile_success(sb, timeout: int = 30) -> bool:
-    """等待并点击登录页 Turnstile"""
+def _turnstile_diag(sb):
+    """Turnstile 诊断：iframe 数量/位置、token 长度，帮助定位点不中还是被拒。"""
+    try:
+        return sb.execute_script('''
+            var iframes = document.querySelectorAll('iframe[src*="challenges.cloudflare.com"]');
+            var info = {iframes: iframes.length};
+            if (iframes.length) {
+                var r = iframes[0].getBoundingClientRect();
+                info.rect = [Math.round(r.x), Math.round(r.y),
+                             Math.round(r.width), Math.round(r.height)];
+            }
+            var inp = document.querySelector('input[name="cf-turnstile-response"]');
+            info.token_len = inp ? inp.value.length : -1;
+            return info;
+        ''')
+    except Exception as e:
+        return {"diag_error": str(e)[:100]}
+
+
+def wait_for_turnstile_success(sb, timeout: int = 90) -> bool:
+    """等待并点击登录页 Turnstile。点一次后耐心等，避免反复点击重置验证。"""
     log("等待 Turnstile 验证...")
     start = time.time()
     last_click = 0
@@ -200,15 +219,15 @@ def wait_for_turnstile_success(sb, timeout: int = 30) -> bool:
         if check_turnstile_solved(sb):
             log("✅ Turnstile 验证成功")
             return True
-        if time.time() - last_click > 3:
+        if time.time() - last_click > 25:
             try:
                 sb.uc_gui_click_captcha()
                 last_click = time.time()
-                log("点击 Turnstile")
+                log(f"点击 Turnstile，诊断: {_turnstile_diag(sb)}")
             except Exception as e:
                 log(f"点击 Turnstile 异常: {e}", "WARN")
         time.sleep(1)
-    log("⏰ Turnstile 验证超时", "WARN")
+    log(f"⏰ Turnstile 验证超时，诊断: {_turnstile_diag(sb)}", "WARN")
     return False
 
 
@@ -707,7 +726,7 @@ def login(sb, email: str, password: str) -> bool:
     sb.type(password_sel, password)
     time.sleep(0.5)
 
-    if not wait_for_turnstile_success(sb, timeout=35):
+    if not wait_for_turnstile_success(sb, timeout=90):
         log("登录 Turnstile 未通过", "ERROR")
         return False
 
