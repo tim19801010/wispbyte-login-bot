@@ -45,11 +45,28 @@ jobs:
           python -m pip install --upgrade pip
           pip install seleniumbase==4.60.4 pyvirtualdisplay requests
 
-      - name: 启用 WARP 网络
-        uses: fscarmen/warp-on-actions@v1.3
-        with:
-          stack: dual
-          mode: client
+      - name: 启动 vmess 节点代理
+        env:
+          SB_CONFIG: ${{ secrets.SB_CONFIG }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          printf '%s' "$SB_CONFIG" > /tmp/sb.json
+          gh release download --repo SagerNet/sing-box --pattern 'sing-box-*-linux-amd64.tar.gz' --output /tmp/sing-box.tar.gz --clobber
+          tar -xzf /tmp/sing-box.tar.gz -C /tmp
+          SB_BIN=$(find /tmp -maxdepth 2 -name sing-box -type f | head -1)
+          chmod +x "$SB_BIN"
+          "$SB_BIN" version || true
+          nohup "$SB_BIN" run -c /tmp/sb.json > /tmp/sb.log 2>&1 &
+          ok=""
+          for i in $(seq 1 30); do
+            if IP=$(curl -s --max-time 5 --socks5-hostname 127.0.0.1:1080 https://api.ipify.org 2>/dev/null) && [ -n "$IP" ]; then
+              echo "节点代理已通，出口 IP: $IP"
+              ok=1
+              break
+            fi
+            sleep 2
+          done
+          if [ -z "$ok" ]; then echo "节点代理未通，sing-box 日志:"; cat /tmp/sb.log; exit 1; fi
 
       - name: Run login script
         timeout-minutes: 14
