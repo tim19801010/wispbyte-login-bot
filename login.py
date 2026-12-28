@@ -15,6 +15,7 @@ Playwright 点复选框过不了，页面提示 Please complete the CAPTCHA veri
 import os
 import sys
 import time
+import random
 import json
 import logging
 import tempfile
@@ -698,6 +699,42 @@ def find_visible_selector(sb, candidates, timeout=5):
     return None
 
 
+
+def _page_diag(sb):
+    """页面诊断：Turnstile 对象/容器/相关资源加载情况。"""
+    try:
+        return sb.execute_script('''
+            var out = {};
+            out.turnstile_obj = typeof window.turnstile;
+            var c = document.querySelector('.cf-turnstile')
+                 || document.querySelector('[class*="turnstile"]')
+                 || document.querySelector('[id*="turnstile"]');
+            out.container = c ? c.outerHTML.slice(0, 300) : null;
+            out.cf_resources = performance.getEntriesByType('resource')
+                .filter(function(r) {
+                    return r.name.indexOf('cloudflare') >= 0
+                        || r.name.indexOf('turnstile') >= 0;
+                })
+                .map(function(r) {
+                    return [r.name.slice(0, 90), r.transferSize,
+                            Math.round(r.duration)];
+                });
+            return out;
+        ''')
+    except Exception as e:
+        return {"diag_error": str(e)[:100]}
+
+
+def _slow_type(sb, selector, text):
+    """逐字慢速输入，模拟真人打字节奏。"""
+    el = sb.find_element(selector)
+    el.click()
+    time.sleep(random.uniform(0.3, 0.7))
+    for ch in text:
+        el.send_keys(ch)
+        time.sleep(random.uniform(0.05, 0.15))
+
+
 def login(sb, email: str, password: str) -> bool:
     # Turnstile 组件偶尔加载失败（human check couldn't load），
     # 重新加载登录页重试多次，每次都是全新的验证。
@@ -712,21 +749,25 @@ def login(sb, email: str, password: str) -> bool:
             log("未找到登录表单，重新加载...", "WARN")
             continue
         log(f"✅ 找到登录表单 ({email_sel})")
+        log(f"页面诊断: {_page_diag(sb)}")
 
-        log("填写登录信息...")
-        sb.type(email_sel, email)
-        time.sleep(0.5)
-        password_sel = find_visible_selector(sb, PASSWORD_SELECTORS, timeout=8)
-        if not password_sel:
-            log("未找到密码输入框", "ERROR")
-            return False
-        sb.type(password_sel, password)
-        time.sleep(0.5)
-
+        # 先等 Turnstile 组件初始化并尝试验证，再填表，
+        # 避免秒填表单被判机器人行为。
+        log("等待 Turnstile 组件初始化...")
+        time.sleep(8)
         if wait_for_turnstile_success(sb, timeout=45):
+            log("填写登录信息（慢速输入）...")
+            _slow_type(sb, email_sel, email)
+            password_sel = find_visible_selector(sb, PASSWORD_SELECTORS, timeout=8)
+            if not password_sel:
+                log("未找到密码输入框", "ERROR")
+                return False
+            _slow_type(sb, password_sel, password)
+            time.sleep(1)
             turnstile_ok = True
             break
-        log("Turnstile 未通过，重新加载登录页重试...", "WARN")
+        log(f"Turnstile 未通过，诊断: {_page_diag(sb)}", "WARN")
+        log("重新加载登录页重试...", "WARN")
         time.sleep(3)
 
     if not turnstile_ok:
